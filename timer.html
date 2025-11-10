@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大倉酷下班計時器</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            text-align: center;
+            
+            /* 移除原本的 background-image 設置，改由 JS 控制 */
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            background-size: cover; /* 顯示圖片原始尺寸 */
+            background-position: center; 
+
+            color: #333;
+            /* 增加過渡效果，讓背景圖片切換更平滑 */
+            transition: background-image 1s ease-in-out; 
+        }
+        
+        #container {
+            /* 半透明黑色背景 (0.3 透明度) */
+            background-color: rgba(0, 0, 0, 0.3); 
+            padding: 40px 60px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5); /* 陰影加深一點讓區塊更明顯 */
+            text-align: center;
+            
+            /* 【修改 1】固定在左上角 (距離邊緣 20px) */
+            position: fixed; /* 改為 fixed 確保位置不隨滾動條移動 */
+            top: 20px;       /* 距離頂部 20px */
+            left: 20px;      /* 距離左側 20px */
+            /* 移除 transform: translate(-50%, -50%); */
+            z-index: 999; /* 確保在拖曳時在最上層 */
+            
+            /* 初始文字顏色設定為白色 */
+            color: white; 
+        }
+        
+        h1 {
+            color: white; /* 標題顏色 */
+            /* 調整：讓標題成為可拖曳的區域 */
+            cursor: grab; 
+            user-select: none; /* 避免拖曳時選取文字 */
+        }
+        
+        #current-time, #encouraging-message {
+            color: white; /* 訊息顏色 */
+        }
+
+        #timer-display {
+            font-size: 4em;
+            font-weight: bold;
+            margin: 20px 0;
+            color: #FFD700; /* 初始時間顏色：金色 */
+        }
+        
+        #message-display {
+            font-size: 1.5em;
+            min-height: 2em;
+            color: #d9534f; /* 警告訊息顏色 */
+        }
+
+        /* 控制項面板樣式：新增最大高度和滾動條 */
+        #controls {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            padding: 15px;
+            background-color: rgba(255, 255, 255, 0.95); /* 增加透明度讓文字更清晰 */
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); /* 陰影更明顯 */
+            z-index: 1000;
+            text-align: left;
+            border: 1px solid #ccc;
+            
+            max-height: calc(100vh - 20px); /* 最大高度為視窗高度減去上下邊距 */
+            overflow-y: auto; /* 垂直滾動條 */
+            
+            /* 預設隱藏 */
+            display: none; 
+            transition: opacity 0.3s ease-in-out;
+            opacity: 0;
+            width: 250px; /* 固定寬度 */
+        }
+        
+        /* 顯示時的狀態 */
+        #controls.visible {
+            display: block;
+            opacity: 1;
+        }
+        
+        /* 設定切換按鈕的樣式 */
+        #toggle-controls-btn {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            padding: 10px 15px;
+            background-color: #337ab7; /* 藍色 */
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            z-index: 1001; /* 確保按鈕在面板上面 */
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            transition: right 0.3s, background-color 0.3s; /* 新增 right 的過渡效果 */
+        }
+
+        #toggle-controls-btn:hover {
+            background-color: #286090;
+        }
+
+        /* 讓按鈕在面板顯示時往左邊移動，避免被蓋住 */
+        #controls.visible ~ #toggle-controls-btn {
+             right: 275px; /* 往左移出面板寬度 (250px) + 間距 */
+        }
+        
+        /* Panel 內部元素樣式 */
+        #controls label {
+            display: block;
+            margin-top: 8px;
+            font-weight: bold;
+            color: #333;
+        }
+        #controls input[type="color"] {
+            width: 50px;
+            height: 25px;
+            padding: 0;
+            border: none;
+            cursor: pointer;
+            vertical-align: middle;
+        }
+        #controls input[type="text"] { 
+            width: 100%;
+            padding: 5px;
+            margin-top: 5px;
+            box-sizing: border-box;
+        }
+        #controls hr {
+            border: 0;
+            border-top: 1px solid #ddd;
+            margin: 10px 0;
+        }
+        
+        /* 連結按鈕區塊樣式 */
+        #link-buttons {
+            margin-top: 20px; 
+            margin-bottom: 20px; 
+            display: flex; 
+            flex-wrap: wrap; 
+            justify-content: center;
+        }
+
+        .custom-link-btn {
+            background-color: #5cb85c;
+            color: white;
+            padding: 10px 15px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            text-decoration: none; 
+            display: inline-block; 
+            transition: background-color 0.3s;
+        }
+
+        .custom-link-btn:hover {
+            background-color: #4cae4c;
+        }
+        
+        /* 【新增樣式】電台播放器容器 */
+        #radio-player-container {
+            /* 讓這個區塊可以浮動在任何位置 */
+            position: fixed; 
+            /* 預設在右下方 */
+            bottom: 20px; 
+            right: 20px;
+            /* 確保在最上層 */
+            z-index: 990; 
+            text-align: center;
+        }
+
+        #radio-iframe-wrapper {
+            /* 使用固定尺寸以確保 iframe 顯示一致 */
+            width: 350px; /* 寬度 */
+            height: 500px; /* 高度 */
+            border-radius: 8px;
+            overflow: hidden; /* 確保 iframe 不會溢出 */
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.5); /* 陰影 */
+        }
+
+        /* 讓按鈕樣式更統一 */
+        #toggle-radio-btn {
+            margin-bottom: 10px; 
+            background-color: #f0ad4e; /* 橘色 */
+        }
+
+        #toggle-radio-btn:hover {
+            background-color: #ec971f;
+        }
+
+        #bgm-radio-frame {
+            border: none; /* 移除 iframe 邊框 */
+        }
+    </style>
+</head>
+<body>
+    
+    <button id="toggle-controls-btn">⚙️ 設定</button>
+
+    <div id="controls">
+        <button id="close-controls-btn"
+                style="float: right; background: none; border: none; font-size: 1.5em; cursor: pointer; color: #333; line-height: 1;">&times;</button>
+        <h2>🎨 設定</h2>
+        
+        <label for="time-color">⏱️ 時間顏色:</label>
+        <input type="color" id="time-color" value="#FFD700">
+
+        <label for="text-color">💬 文字顏色:</label>
+        <input type="color" id="text-color" value="#FFFFFF">
+        
+        <hr>
+
+        <label for="bg-image-list">🖼️ 背景輪播清單 (檔名):</label>
+        <input type="text" id="bg-image-list" placeholder="例如: 989898.GIF, image2.jpg, image3.png" value="">
+        <p style="font-size: 10px; margin: 3px 0 8px 0;">(用逗號 , 分隔多個檔名)</p>
+        <hr>
+
+        <h3>🔗 自訂連結設定 (3-7)</h3>
+        
+        <h3>連結設定 3</h3>
+        <label for="link3-name">名稱:</label>
+        <input type="text" id="link3-name" placeholder="名稱" value="連結 3">
+        <label for="link3-url">網址:</label>
+        <input type="text" id="link3-url" placeholder="網址">
+        
+        <h3>連結設定 4</h3>
+        <label for="link4-name">名稱:</label>
+        <input type="text" id="link4-name" placeholder="名稱" value="連結 4">
+        <label for="link4-url">網址:</label>
+        <input type="text" id="link4-url" placeholder="網址">
+
+        <h3>連結設定 5</h3>
+        <label for="link5-name">名稱:</label>
+        <input type="text" id="link5-name" placeholder="名稱" value="連結 5">
+        <label for="link5-url">網址:</label>
+        <input type="text" id="link5-url" placeholder="網址">
+
+        <h3>連結設定 6</h3>
+        <label for="link6-name">名稱:</label>
+        <input type="text" id="link6-name" placeholder="名稱" value="連結 6">
+        <label for="link6-url">網址:</label>
+        <input type="text" id="link6-url" placeholder="網址">
+        
+        <h3>連結設定 7</h3>
+        <label for="link7-name">名稱:</label>
+        <input type="text" id="link7-name" placeholder="名稱" value="連結 7">
+        <label for="link7-url">網址:</label>
+        <input type="text" id="link7-url" placeholder="網址">
+
+        <hr>
+        
+        <label>調整計時器位置：</label>
+        <p style="font-size: 12px; margin: 5px 0;">(拖曳中央黑色區塊的**標題**)</p>
+        
+    </div>
+    
+    <div id="container">
+        <h1 id="draggable-handle">大倉酷下班計時器</h1>
+        <div id="current-time"></div>
+        <div id="encouraging-message"></div>
+        
+        <div id="timer-display">準備中...</div>
+        <div id="message-display"></div>
+        <p style="font-size: 0.8em; margin-top: 5px;">目標下班時間：22:00</p>
+    </div>
+
+    <div id="radio-player-container" style="display: none;">
+        <button id="toggle-radio-btn" class="custom-link-btn">開啟 BGM 電台</button>
+        <div id="radio-iframe-wrapper" style="display: none;">
+            <iframe id="bgm-radio-frame" 
+                    src="https://www.bgmradio.com/signin" 
+                    width="100%" 
+                    height="100%" 
+                    frameborder="0" 
+                    allow="autoplay; fullscreen; picture-in-picture">
+            </iframe>
+        </div>
+    </div>
+    <div id="link-buttons">
+        <a id="link-btn-1" class="custom-link-btn" href="https://dccool.work/" target="_blank">cool系統</a>
+        <a id="link-btn-2" class="custom-link-btn" href="http://jwnet3.jwpsc.com/OrderHome" target="_blank">pos收銀系統</a>
+        <a id="link-btn-3" class="custom-link-btn" href="#" target="_blank">連結 3</a>
+        <a id="link-btn-4" class="custom-link-btn" href="#" target="_blank">連結 4</a>
+        <a id="link-btn-5" class="custom-link-btn" href="#" target="_blank">連結 5</a>
+        <a id="link-btn-6" class="custom-link-btn" href="#" target="_blank">連結 6</a>
+        <a id="link-btn-7" class="custom-link-btn" href="#" target="_blank">連結 7</a>
+    </div>
+    
+    <script>
+        let timerInterval;
+        let rotationInterval; 
+        let endTime;
+        const originalTitle = '大倉酷下班計時器';
+
+        const container = document.getElementById('container'); 
+        const draggableHandle = document.getElementById('draggable-handle'); 
+        const timerDisplay = document.getElementById('timer-display');
+        const messageDisplay = document.getElementById('message-display');
+        const currentTimeDisplay = document.getElementById('current-time');
+        const encouragingMessageDisplay = document.getElementById('encouraging-message');
+        
+        // --- 控制項元素 ---
+        const controls = document.getElementById('controls');
+        const toggleBtn = document.getElementById('toggle-controls-btn');
+        const closeBtn = document.getElementById('close-controls-btn'); 
+        const timeColorInput = document.getElementById('time-color');
+        const textColorInput = document.getElementById('text-color');
+        const bgImageListInput = document.getElementById('bg-image-list'); 
+
+        // 【新增】電台控制元素
+        const radioContainer = document.getElementById('radio-player-container');
+        const radioWrapper = document.getElementById('radio-iframe-wrapper');
+        const toggleRadioBtn = document.getElementById('toggle-radio-btn');
+        const radioIframe = document.getElementById('bgm-radio-frame');
+
+
+        // ***【修改點 3】連結控制項元素 (只保留 3-7)***
+        const linkInputs = [];
+        for (let i = 3; i <= 7; i++) { // 從 i=3 開始
+            linkInputs.push({
+                nameInput: document.getElementById(`link${i}-name`),
+                urlInput: document.getElementById(`link${i}-url`),
+                btn: document.getElementById(`link-btn-${i}`)
+            });
+        }
+        
+        // --- LocalStorage Keys ---
+        const LS_TIME_COLOR = 'timerTimeColor';
+        const LS_TEXT_COLOR = 'timerTextColor';
+        const LS_BG_LIST = 'timerBgImageList'; 
+        const LS_POS_X = 'containerPositionX';
+        const LS_POS_Y = 'containerPositionY';
+        
+        // 【新增】電台 LocalStorage Key
+        const LS_RADIO_VISIBLE = 'radioPlayerVisible';
+
+        // ***【修改點 3】連結 LocalStorage Keys (只保留 3-7)***
+        const LS_LINK_KEYS = [];
+        for (let i = 3; i <= 7; i++) { // 從 i=3 開始
+            LS_LINK_KEYS.push({
+                name: `link${i}Name`,
+                url: `link${i}Url`
+            });
+        }
+
+        // --- 背景圖片輪播清單 (作為預設值) ---
+        // 【修改 2】設定為 1.gif, 2.gif, 3.gif
+        const defaultBackgroundImages = [
+            '1.gif', 
+            '2.gif',
+            '3.gif',
+        ];
+        let currentImageIndex = 0;
+        let activeBackgroundImages = []; // 實際使用的輪播清單
+        
+        function rotateBackground() {
+            // 檢查是否有圖片可輪播
+            if (activeBackgroundImages.length === 0) return;
+
+            document.body.style.backgroundImage = `url('${activeBackgroundImages[currentImageIndex]}')`;
+            currentImageIndex = (currentImageIndex + 1) % activeBackgroundImages.length;
+        }
+        
+        // --- 功能：電台播放器控制 (新增) ---
+        
+        // 載入電台顯示狀態
+        function loadRadioState() {
+            const isVisible = localStorage.getItem(LS_RADIO_VISIBLE) === 'true';
+            
+            // 讓整個容器顯示 (包含按鈕)
+            radioContainer.style.display = 'block'; 
+
+            if (isVisible) {
+                radioWrapper.style.display = 'block';
+                toggleRadioBtn.textContent = '關閉 BGM 電台';
+            } else {
+                radioWrapper.style.display = 'none'; // 但隱藏 iframe 內容
+                toggleRadioBtn.textContent = '開啟 BGM 電台';
+            }
+        }
+
+        // 切換電台顯示狀態
+        function toggleRadioPlayer() {
+            const isVisible = radioWrapper.style.display !== 'none';
+            
+            if (isVisible) {
+                radioWrapper.style.display = 'none';
+                toggleRadioBtn.textContent = '開啟 BGM 電台';
+                localStorage.setItem(LS_RADIO_VISIBLE, 'false');
+            } else {
+                radioWrapper.style.display = 'block';
+                toggleRadioBtn.textContent = '關閉 BGM 電台';
+                localStorage.setItem(LS_RADIO_VISIBLE, 'true');
+            }
+        }
+
+        // 監聽按鈕點擊事件
+        toggleRadioBtn.addEventListener('click', toggleRadioPlayer);
+        // --- 電台播放器控制 結束 ---
+
+
+        // --- 設定儲存與載入功能 ---
+
+        // 儲存所有設定
+        function saveSettings() {
+            try {
+                localStorage.setItem(LS_TIME_COLOR, timeColorInput.value);
+                localStorage.setItem(LS_TEXT_COLOR, textColorInput.value);
+                localStorage.setItem(LS_BG_LIST, bgImageListInput.value.trim()); 
+                
+                // 儲存連結設定 (只儲存 3-7)
+                linkInputs.forEach((link, index) => {
+                    localStorage.setItem(LS_LINK_KEYS[index].name, link.nameInput.value.trim());
+                    localStorage.setItem(LS_LINK_KEYS[index].url, link.urlInput.value.trim());
+                });
+
+            } catch (e) {
+                console.error("無法儲存設定到 LocalStorage:", e);
+            }
+        }
+
+        // 載入所有設定
+        function loadSettings() {
+            // 1. 載入顏色
+            const savedTimeColor = localStorage.getItem(LS_TIME_COLOR);
+            const savedTextColor = localStorage.getItem(LS_TEXT_COLOR);
+
+            if (savedTimeColor) timeColorInput.value = savedTimeColor;
+            if (savedTextColor) textColorInput.value = savedTextColor;
+            
+            // 2. 載入背景清單
+            const savedBgList = localStorage.getItem(LS_BG_LIST);
+            if (savedBgList !== null) { 
+                bgImageListInput.value = savedBgList;
+            } else {
+                bgImageListInput.value = defaultBackgroundImages.join(', ');
+            }
+
+            // 3. 載入連結設定 (只載入 3-7)
+            linkInputs.forEach((link, index) => {
+                const savedName = localStorage.getItem(LS_LINK_KEYS[index].name);
+                const savedUrl = localStorage.getItem(LS_LINK_KEYS[index].url);
+                
+                // 載入到輸入框 (若無儲存，保留 HTML 預設值)
+                if (savedName !== null) link.nameInput.value = savedName;
+                if (savedUrl !== null) link.urlInput.value = savedUrl;
+            });
+            
+            // 4. 應用到按鈕
+            updateLinkButtons();
+
+            // 5. 載入位置 (拖曳功能) - 【修改 3】調整位置載入邏輯
+            const savedPosX = localStorage.getItem(LS_POS_X);
+            const savedPosY = localStorage.getItem(LS_POS_Y);
+
+            if (savedPosX && savedPosY) {
+                // 如果有儲存位置，則使用儲存的位置
+                container.style.left = savedPosX;
+                container.style.top = savedPosY;
+                // 移除 transform 屬性 (雖然 CSS 中已移除，但保險起見)
+                container.style.removeProperty('transform');
+            } else {
+                 // 如果沒有儲存過位置，確保它遵循 CSS 的左上角設定
+                 container.style.removeProperty('transform');
+            }
+        }
+
+        // --- 功能：更新連結按鈕顯示 ---
+        function updateLinkButtons() {
+            // 更新所有自訂連結按鈕 (3-7)
+            linkInputs.forEach((link, index) => {
+                const name = link.nameInput.value.trim();
+                const url = link.urlInput.value.trim();
+                const linkIndex = index + 3; // 因為從 3 開始計算
+                const defaultName = `連結 ${linkIndex}`;
+
+                link.btn.textContent = name || defaultName; 
+                link.btn.href = url || '#';
+                // 無網址則隱藏
+                link.btn.style.display = (url === '') ? 'none' : 'inline-block'; 
+            });
+
+            // 每次連結變動時儲存設定
+            saveSettings();
+        }
+
+        // --- 功能：調整文字和時間顏色 ---
+        function updateColors() {
+            const generalColor = textColorInput.value;
+            const timeColor = timeColorInput.value;
+
+            // 調整顏色
+            timerDisplay.style.color = timeColor;
+            container.style.color = generalColor; 
+            draggableHandle.style.color = generalColor;
+            currentTimeDisplay.style.color = generalColor;
+            encouragingMessageDisplay.style.color = generalColor;
+            messageDisplay.style.color = '#d9534f'; 
+
+            saveSettings();
+        }
+        
+        // --- 功能：更新輪播圖片清單並啟動輪播 ---
+        function updateBackgroundList() {
+            const listString = bgImageListInput.value.trim();
+
+            if (listString === '') {
+                activeBackgroundImages = defaultBackgroundImages;
+            } else {
+                activeBackgroundImages = listString
+                    .split(',')
+                    .map(item => item.trim())
+                    .filter(item => item !== ''); 
+            }
+
+            // 重新啟動輪播
+            currentImageIndex = 0; 
+            if (rotationInterval) clearInterval(rotationInterval);
+            
+            if (activeBackgroundImages.length > 0) {
+                rotationInterval = setInterval(rotateBackground, 5000);
+            } else {
+                document.body.style.backgroundImage = 'none';
+            }
+            rotateBackground(); 
+
+            saveSettings();
+        }
+
+        // 監聽控制項的變化並儲存
+        timeColorInput.addEventListener('input', updateColors);
+        textColorInput.addEventListener('input', updateColors);
+        bgImageListInput.addEventListener('input', updateBackgroundList); 
+
+        // 監聽所有自訂連結輸入框 (3-7) 的變化
+        linkInputs.forEach(link => {
+            link.nameInput.addEventListener('input', updateLinkButtons);
+            link.urlInput.addEventListener('input', updateLinkButtons);
+        });
+        
+        // 控制面板切換
+        function toggleControls() {
+             controls.classList.toggle('visible');
+        }
+        
+        toggleBtn.addEventListener('click', toggleControls);
+        closeBtn.addEventListener('click', toggleControls);
+
+        
+        // --- 拖曳調整位置 (只在點擊 h1 時觸發) ---
+        let isDragging = false;
+        let offset = { x: 0, y: 0 };
+
+        draggableHandle.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            offset.x = e.clientX - container.getBoundingClientRect().left;
+            offset.y = e.clientY - container.getBoundingClientRect().top;
+            
+            container.style.removeProperty('transform');
+            draggableHandle.style.cursor = 'grabbing'; 
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            e.preventDefault(); 
+            
+            container.style.left = (e.clientX - offset.x) + 'px';
+            container.style.top = (e.clientY - offset.y) + 'px';
+        });
+
+        document.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                draggableHandle.style.cursor = 'grab'; 
+                // 儲存最後的位置
+                try {
+                    localStorage.setItem(LS_POS_X, container.style.left);
+                    localStorage.setItem(LS_POS_Y, container.style.top);
+                } catch (e) {
+                    console.error("無法儲存位置設定:", e);
+                }
+            }
+        });
+
+        
+        // --- 計時器核心邏輯 (未變動) ---
+        function initializeTimer() {
+            // 1. 載入設定
+            loadSettings();
+            
+            // 2. 應用載入的顏色和背景
+            updateColors();
+            updateBackgroundList(); 
+            updateLinkButtons(); 
+            
+            // 【新增】3. 載入電台播放器狀態
+            loadRadioState();
+
+            // 4. 啟動計時器
+            clearInterval(timerInterval);
+
+            endTime = new Date();
+            // 設定目標下班時間為 22:00:00
+            endTime.setHours(22, 0, 0, 0);
+
+            // 如果 22:00 已過，則將目標時間設定為明天
+            if (endTime.getTime() < new Date().getTime()) {
+                endTime.setDate(endTime.getDate() + 1);
+            }
+
+            messageDisplay.textContent = '';
+            updateTimerDisplay();
+            updateClockAndQuote();
+            timerInterval = setInterval(() => {
+                updateTimerDisplay();
+                updateClockAndQuote();
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const now = new Date();
+            const timeDifference = endTime.getTime() - now.getTime();
+            
+            if (timeDifference < 0) {
+                clearInterval(timerInterval);
+                timerDisplay.textContent = '00:00:00'; 
+                messageDisplay.textContent = '下班囉！';
+                document.title = originalTitle;
+                return;
+            }
+
+            const totalSeconds = Math.floor(timeDifference / 1000);
+            
+            // 計算小時、分鐘、秒數
+            const hoursLeft = Math.floor(totalSeconds / 3600);
+            const minutesLeft = Math.floor((totalSeconds % 3600) / 60);
+            const secondsLeft = totalSeconds % 60;
+
+            // 格式化為 HH:MM:SS
+            const formattedTime = `${String(hoursLeft).padStart(2, '0')}:${String(minutesLeft).padStart(2, '0')}:${String(secondsLeft).padStart(2, '0')}`;
+            
+            timerDisplay.textContent = formattedTime;
+            document.title = formattedTime;
+
+            if (totalSeconds <= 540) { // 9分鐘 = 540秒
+                // 時間快到時的訊息顯示
+                if (totalSeconds < 3600) {
+                    messageDisplay.textContent = `時間快到囉！剩餘時間: ${minutesLeft} 分鐘 ${secondsLeft} 秒`;
+                } else {
+                    messageDisplay.textContent = `時間快到囉！剩餘時間: ${hoursLeft} 小時 ${minutesLeft} 分鐘`;
+                }
+            } else {
+                messageDisplay.textContent = ''; // 非警告時段清除訊息
+            }
+        }
+        
+        function updateClockAndQuote() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const seconds = String(now.getSeconds()).padStart(2, '0');
+            
+            const formattedDate = `${year}年${month}月${day}日`;
+            const formattedTime = `${hours}:${minutes}:${seconds}`;
+            
+            currentTimeDisplay.textContent = `${formattedDate} ${formattedTime}`;
+
+            const currentHour = now.getHours();
+            let quote = "";
+
+            if (currentHour >= 6 && currentHour < 9) {
+                quote = "美好的一天從現在開始！早安！";
+            } else if (currentHour >= 9 && currentHour < 12) {
+                quote = "上午了，離下班又近了一步！";
+            } else if (currentHour >= 12 && currentHour < 14) {
+                quote = "午休時間，好好放鬆一下吧！";
+            } else if (currentHour >= 14 && currentHour < 18) {
+                quote = "下午了，繼續努力，勝利就在眼前！";
+            } else if (currentHour >= 18 && currentHour < 21) {
+                quote = "離下班越來越近了！加油！";
+            } else {
+                quote = "深夜了，好好享受個人時光吧！";
+            }
+
+            encouragingMessageDisplay.textContent = quote;
+        }
+
+        initializeTimer(); // 網頁載入時自動啟動計時器
+    </script>
+</body>
+</html>
